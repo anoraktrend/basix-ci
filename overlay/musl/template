@@ -1,6 +1,6 @@
 pkg_name=musl
 version=1.2.6
-revision=2
+revision=3
 build_style=configure
 short_desc="musl libc"
 home_page="https://musl.libc.org"
@@ -8,6 +8,15 @@ license="MIT"
 dist_files="https://git.musl-libc.org/cgit/musl/snapshot/musl-1.2.6.tar.gz"
 checksum="6d1693237e919e2f1827a0108ef4330340230329a1c4ac2cf3d42dbfdd839a9f"
 configure_args="--syslibdir=/usr/lib"
+
+use_flags="landlock landlock_log"
+
+pre_configure() {
+    use landlock || return 0
+
+    cp "$FILESDIR/landlock_exec.c" src/process/
+    patch -p1 -i "$FILESDIR/landlock-calls.patch"
+}
 
 post_install() {
     # ldd is a symlink to the dynamic linker
@@ -21,6 +30,18 @@ post_install() {
 
     $CC "$FILESDIR/getconf.c" -o getconf && bbin getconf
     $CC "$FILESDIR/getent.c" -o getent  && bbin getent
+
+    if use landlock; then
+        bbin "$FILESDIR/landlock-suggest"
+        bdata "$FILESDIR/foreign.example"
+    fi
+
+    if use landlock && use landlock_log; then
+        binstall "$FILESDIR/20-landlock.conf" 0644 /etc/sysctl.d
+        bcopy "$FILESDIR/sv/." /etc/sv
+        find "$DESTDIR/etc/sv" -type f \
+            \( -name run -o -name setup -o -name finish \) -exec chmod 0755 {} +
+    fi
 
     blicense COPYRIGHT
 }
